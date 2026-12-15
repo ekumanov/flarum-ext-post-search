@@ -158,11 +158,16 @@ app.initializers.add('ekumanov-post-search', () => {
         return self.retrieveFilteredDiscussion().then((response: unknown) => {
             if (!response) return;
 
+            const seq = self.filterRequestSeq;
             const closestIndex = self.findClosestIndex(number);
             const start = Math.max(0, closestIndex - 10);
             const end = Math.min(self.filteredPostIds.length, closestIndex + 10);
 
             return self.loadRange(start, end).then((posts: Post[]) => {
+                // The filter changed while these posts were loading: they are
+                // positions in the old list, and the alert would be about it.
+                if (seq !== self.filterRequestSeq) return;
+
                 self.show(posts);
 
                 const matchingPost = posts.find((p: Post) => p && Number(p.number()) === Number(number));
@@ -190,6 +195,29 @@ app.initializers.add('ekumanov-post-search', () => {
         return self.retrieveFilteredDiscussion(true).then((response: unknown) => {
             if (response && wasViewingEnd) {
                 return self.syncEnd();
+            }
+        });
+    });
+
+    // A post still loading renders as a placeholder that core keys by
+    // discussion.postIds()[index], a position in the UNFILTERED list. While a
+    // filter is on, that id can be one a loaded post already uses as its key
+    // elsewhere in the filtered list (each next page did this with dense
+    // matches), and duplicate keys corrupt mithril's keyed diff. Key the
+    // placeholder by the filtered id at its index instead, which is the key
+    // its post will have once loaded. PostStream is lazy, hence the path.
+    extend('flarum/forum/components/PostStream', 'view', function (this: any, vdom: any) {
+        const ids = this.stream && this.stream.filteredPostIds;
+        if (!Array.isArray(ids) || !vdom || !Array.isArray(vdom.children)) return;
+
+        vdom.children.forEach((child: any) => {
+            const attrs = child && child.attrs;
+            if (!attrs || attrs['data-index'] === undefined || attrs['data-id'] !== undefined || child.key === 'reply') return;
+
+            const id = ids[attrs['data-index']];
+            if (id !== undefined) {
+                child.key = 'post' + id;
+                attrs.key = child.key;
             }
         });
     });
