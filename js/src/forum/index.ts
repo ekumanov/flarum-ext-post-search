@@ -18,6 +18,19 @@ interface FilteredPost {
     number: number;
 }
 
+/**
+ * Draw the toolbar and put the cursor in its search field, all within the tap
+ * or key press: iOS ignores a focus() that comes later. The field is fixed to
+ * the screen, so the page must not scroll to it.
+ */
+function focusSearchField(select = false) {
+    m.redraw.sync();
+
+    const field = document.querySelector<HTMLInputElement>('.js-post-toolbar-autofocus');
+    field?.focus({preventScroll: true});
+    if (select) field?.select();
+}
+
 app.initializers.add('ekumanov-post-search', () => {
     // Add toolbar to the discussion page by extending the view
     extend(DiscussionPage.prototype, 'view', function (vdom) {
@@ -451,11 +464,7 @@ app.initializers.add('ekumanov-post-search', () => {
                 (stream as any).applyFilters();
             }
 
-            m.redraw();
-
-            setTimeout(() => {
-                $('.js-post-toolbar-autofocus').trigger('focus').trigger('select');
-            }, 0);
+            focusSearchField(true);
 
             // Hide the quote button if visible
             $('.Post-quoteButtonContainer .PostQuoteButton').hide();
@@ -501,9 +510,7 @@ app.initializers.add('ekumanov-post-search', () => {
                 const stream = app.current.get('stream');
                 if (stream) {
                     (stream as any).showToolbar = true;
-                    setTimeout(() => {
-                        $('.js-post-toolbar-autofocus').trigger('focus');
-                    }, 0);
+                    focusSearchField();
                 }
             },
             icon: 'fas fa-search',
